@@ -19,15 +19,42 @@ def main() -> int:
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, "entry.txt")
     text = LINE.strip()
-    if not text or len(text) > 199 or "\n" in text:
-        print("entry must be one line of 1-199 characters", file=sys.stderr)
+    if not 1 <= len(text) <= 199:
+        print(
+            f"entry must be 1-199 characters, got {len(text)}",
+            file=sys.stderr,
+        )
         return 1
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(text + "\n")
-    with open(path, encoding="utf-8") as f:
-        written = f.read().strip()
-    if written != text:
-        print("entry read-back mismatch", file=sys.stderr)
+    if "\n" in text or "\r" in text:
+        print("entry must be a single line without line breaks", file=sys.stderr)
+        return 1
+    if any(ord(ch) < 32 for ch in text):
+        print("entry must not contain control characters", file=sys.stderr)
+        return 1
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        print(f"entry is not valid UTF-8: {exc}", file=sys.stderr)
+        return 1
+    try:
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text + "\n")
+    except OSError as exc:
+        print(f"failed to write entry to {path}: {exc}", file=sys.stderr)
+        return 1
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read()
+    except OSError as exc:
+        print(f"failed to read back entry from {path}: {exc}", file=sys.stderr)
+        return 1
+    lines = raw.splitlines()
+    if len(lines) != 1 or lines[0] != text:
+        print(
+            "entry read-back mismatch: expected exactly one line "
+            "matching the fixed entry text",
+            file=sys.stderr,
+        )
         return 1
     return 0
 
